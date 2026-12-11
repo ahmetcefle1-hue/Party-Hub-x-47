@@ -1,0 +1,52 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PARTY HUB</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;min-height:100vh;background:linear-gradient(150deg,#0b0b45,#3b0f8c 55%,#0a4fd1) fixed;color:#fff;font:500 18px 'Baloo Bhaijaan 2',sans-serif;text-align:center}
+main{max-width:1000px;margin:auto;padding:16px}h1{font-size:clamp(40px,9vw,84px);margin:0;text-shadow:0 5px #6d28d9}h1:before{content:'👑';display:block;font-size:.5em}
+button,input,select{font:inherit;border:2px solid #a78bfa;border-radius:14px;padding:10px 18px;margin:6px;background:#1c1260;color:#fff}
+button{background:#7c3aed;cursor:pointer;transition:transform .15s}button:active{transform:scale(.94)}button.on{background:#ffc83d;color:#1c1260}
+.code{font-size:64px;color:#ffc83d;letter-spacing:8px;direction:ltr}.p{display:inline-block;margin:8px;padding:8px 14px;background:#0006;border-radius:20px}.off{opacity:.4}
+.big{font-size:clamp(24px,4vw,44px)}img,canvas{max-width:100%;border-radius:16px}canvas{background:#fff;touch-action:none}
+</style><main id="app"></main>
+<script src="/socket.io/socket.io.js"></script><script src="/scan.js"></script>
+<script>
+const io_=io(),app=document.getElementById('app'),$=i=>document.getElementById(i),A=['🦊','🐱','🐼','🦁','🐸','🐵','🦄','🐯','🐧','🤖'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=k=>JSON.parse(sessionStorage[k]||localStorage[k]||'null'),put=(k,v)=>sessionStorage[k]=localStorage[k]=JSON.stringify(v);
+let mode,info,avatar=A[0],ends=0,last='';
+const code=new URLSearchParams(location.search).get('join');
+function home(){app.innerHTML='<h1>PARTY HUB</h1><p class="big">العب، نافس، واستمتع مع الجميع!</p><button class="big" onclick="tv()">📺 نسخة التلفاز</button><button class="big" onclick="phone()">📱 نسخة الجوال</button>'}
+function tv(){mode='tv';io_.emit('host',{...get('host'),origin:location.origin},x=>{info=x;put('host',{code:x.code,token:x.token})})}
+function phone(c=''){mode='phone';app.innerHTML=`<h1>PARTY HUB</h1><input id="c" inputmode="numeric" maxlength="6" placeholder="رمز الغرفة" value="${esc(c)}"><button onclick="scan()">📷 امسح QR</button><div id="cam"></div><input id="n" maxlength="16" placeholder="اسمك"><div>${A.map(a=>`<button class="${a===avatar?'on':''}" onclick="avatar='${a}';this.parentNode.querySelectorAll('button').forEach(b=>b.className='');this.className='on'">${a}</button>`).join('')}</div><button class="big" onclick="join()">الانضمام</button><p id="e"></p>`}
+function join(token){io_.emit('join',token?get('player'):{code:$('c').value,name:$('n').value,avatar},x=>{if(x.error){if(token){delete localStorage.player;delete sessionStorage.player;phone(code||'')}else $('e').textContent=x.error}else put('player',x)})}
+function scan(){const q=new Html5Qrcode('cam');q.start({facingMode:'environment'},{fps:10,qrbox:220},t=>{try{$('c').value=new URL(t).searchParams.get('join')||'';q.stop()}catch{}}).catch(()=>$('e').textContent='تعذر فتح الكاميرا (تحتاج HTTPS وإذن الكاميرا)')}
+const send=a=>io_.emit('answer',{a});
+function leave(){io_.emit('leave');delete localStorage.player;delete sessionStorage.player;phone()}
+const board=s=>[...s.players].sort((a,b)=>b.score-a.score).map((p,i)=>`<div class="p ${p.on?'':'off'}">${s.phase==='final'&&!i?'🏆 ':''}${p.avatar} ${esc(p.name)}: ${p.score}</div>`).join('');
+io_.on('state',s=>{
+ const v=s.view||{};ends=Date.now()+(s.left||0);
+ // لا نعيد رسم الشاشة إذا لم يتغير ما يخص اللاعب، حتى لا يضيع ما يكتبه
+ const key=JSON.stringify(mode==='tv'?[s.phase,s.players,v,s.round]:[s.phase,v,s.round,s.done,s.phase==='play'?0:s.players]);if(key===last)return;last=key;
+ const head=s.game?`<h2>${esc(s.game)} (${s.round}/${s.rounds}) <span id="t"></span></h2>`:'';
+ if(mode==='tv'){
+  if(s.phase==='lobby'){const g=$('g')?.value,n=$('r')?.value;app.innerHTML=`<h1>PARTY HUB</h1><img src="${info.qr}" alt="QR"><div class="code">${s.code}</div><p>${esc(info.url)}</p><p>${s.players.length} / 10</p>${board(s)}<br><select id="g">${info.games.map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select><select id="r">${[1,3,5,10].map(x=>`<option value="${x}" ${x===3?'selected':''}>${x} جولات</option>`).join('')}</select><button ${s.players.filter(p=>p.on).length<2?'disabled style="opacity:.4"':''} onclick="io_.emit('start',{game:$('g').value,rounds:$('r').value})">▶ ابدأ اللعبة</button>`;if(g)$('g').value=g;if(n)$('r').value=n;return}
+  app.innerHTML=head+`<p class="big">${esc(v.text)}</p>${(v.options||[]).map(o=>`<div class="p big">${esc(o)}</div>`).join('')}${s.game==='ارسم وخمّن'&&s.phase==='play'?'<br><canvas id="cv" width="600" height="400"></canvas>':''}<div>${board(s)}</div>${s.phase==='final'?`<button onclick="io_.emit('lobby')">لعبة جديدة</button>`:`<button onclick="io_.emit('next')">التالي</button><button onclick="io_.emit('lobby')">إنهاء</button>`}`;
+  (s.strokes||[]).forEach(line);return}
+ let h=`<p>🟢 متصل بالغرفة ${s.code}</p>`+head+`<p class="big">${esc(v.text||'انتظر المضيف على التلفاز')}</p>`;
+ if(s.phase==='play'){
+  if(v.input==='tap')h+='<button class="big" style="padding:60px" onclick="send(1)">اضغط!</button>';
+  else if(s.done)h+='<p>✅ وصلت إجابتك</p>';
+  else if(v.input==='choice')h+=(v.options||v.people).map(o=>{const p=s.players.find(p=>p.id===o);return `<button class="big" data-a="${esc(o)}" onclick="send(this.dataset.a)">${esc(v.labels?.[o]??(p?p.avatar+' '+p.name:o))}</button>`}).join('');
+  else if(v.input==='text'||v.input==='guess')h+=`<input id="a" autocomplete="off"><button onclick="send($('a').value);$('a').value=''">إرسال</button>`;
+  else if(v.input==='draw')h+='<canvas id="cv" width="600" height="400"></canvas>';
+ }else if(s.phase!=='lobby')h+=board(s);
+ app.innerHTML=h+'<p><button onclick="leave()">انسحاب</button></p>';
+ if(v.input==='draw'&&$('cv'))drawing($('cv'));
+});
+function line([a,b,c,d]){const x=$('cv')?.getContext('2d');if(!x)return;x.lineWidth=5;x.lineCap='round';x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke()}
+io_.on('line',line);
+function drawing(c){let p;const at=e=>{const r=c.getBoundingClientRect();return [(e.clientX-r.left)*600/r.width|0,(e.clientY-r.top)*400/r.height|0]};c.onpointerdown=e=>p=at(e);c.onpointerup=()=>p=null;c.onpointermove=e=>{if(!p)return;const n=at(e),l=[...p,...n];p=n;line(l);io_.emit('draw',{l})}}
+setInterval(()=>{if($('t'))$('t').textContent=ends>Date.now()?'⏱ '+Math.ceil((ends-Date.now())/1000):''},250);
+io_.on('connect',()=>{last='';const p=get('player');if(mode==='tv')tv();else if(p&&(!code||code===p.code)){mode='phone';join(true)}else if(!mode)code?phone(code):home()});
+io_.on('disconnect',()=>{last='';app.insertAdjacentHTML('afterbegin','<p>🔴 انقطع الاتصال، نعيد المحاولة...</p>')});
+</script></html>
